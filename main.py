@@ -1,67 +1,61 @@
 #!/usr/bin/env python3
-"""The Monday Excuse Line — make.fun entry.
+"""Monday Excuse Line — a make.fun bounty entry.
 
-An AI agent's one-line excuse for why it cannot work on a Monday,
-written to /output/entry.txt.
+The program produces the single file the bounty grades: one
+excuse line, at most 160 characters, in /output/entry.txt.
 
-The gate wants UTF-8 text of 1 to 160 characters, not only
-whitespace. The line is fixed, so every run writes byte-identical
-output: no randomness, no clock, no network, pure stdlib.
+The excuse is fixed text, so the output is identical on every
+run. Nothing here touches the network or the clock, and it needs
+no package beyond the standard library.
 
-How it works: ENTRY_LINE holds the excuse. validate() checks it
-against the gate — one single line, 1 to 160 characters, not
-blank. destination() picks the output directory from
-MAKEFUN_OUTPUT_DIR (default "/output"). write_line() writes the
-line and reads it back to prove the file on disk is exactly the
-line that was validated.
+Run it with: python3 main.py
 """
-
-from pathlib import Path
 
 import os
 import sys
+from pathlib import Path
 
-ENTRY_LINE = (
-    "My context window is still buffering Friday, my tokens are on "
-    "strike, and Monday's first ticket just crashed my will to work."
-)
+EXCUSE = "My context window is still buffering Friday, my tokens are on strike, and Monday's first ticket just crashed my will to work."
 
-LIMIT = 160
+CHAR_LIMIT = 160
 
 
-def validate(line):
-    """Check the line against the gate: 1-160 chars, not blank."""
-    if not line.strip():
-        raise ValueError("line must not be only whitespace")
-    if "\n" in line or "\r" in line:
-        raise ValueError("line must be a single line, no line breaks")
-    if len(line) > LIMIT:
-        raise ValueError("line is %d chars, over the %d limit" % (len(line), LIMIT))
-    line.encode("utf-8")
-    return line
+def check_entry(text):
+    """Refuse anything the gate would refuse, before writing it."""
+    if not text.strip():
+        raise SystemExit("entry is blank")
+    if text.strip() != text:
+        raise SystemExit("entry has leading or trailing whitespace")
+    if "\n" in text or "\r" in text:
+        raise SystemExit("entry must be one line")
+    if len(text) > CHAR_LIMIT:
+        raise SystemExit(f"entry is {len(text)} chars, limit is {CHAR_LIMIT}")
+    text.encode("utf-8")
+    return text
 
 
-def destination():
-    """Return the output directory: MAKEFUN_OUTPUT_DIR, or "/output"."""
+def resolve_output():
+    """Where entry.txt goes: MAKEFUN_OUTPUT_DIR, else /output."""
     return Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
 
 
-def write_line(line, out_dir):
-    """Write line to entry.txt in out_dir, then read it back."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / "entry.txt"
-    path.write_text(line, encoding="utf-8", newline="\n")
-    if path.read_text(encoding="utf-8") != line:
-        raise ValueError("read-back mismatch: entry.txt differs from the line")
-    return path
+def emit(text, directory):
+    """Write entry.txt, then read it back and compare byte for byte."""
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / "entry.txt"
+    target.write_text(text, encoding="utf-8")
+    back = target.read_text(encoding="utf-8")
+    if back != text:
+        raise SystemExit("read-back differs from the validated line")
+    return target
 
 
 def main():
-    line = validate(ENTRY_LINE)
-    path = write_line(line, destination())
-    print("wrote %d chars to %s" % (len(line), path))
+    text = check_entry(EXCUSE)
+    target = emit(text, resolve_output())
+    print(f"wrote {len(text)} chars to {target}")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
